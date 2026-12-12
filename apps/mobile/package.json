@@ -1,0 +1,42 @@
+{
+  "name": "finance-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "start": "expo start --dev-client",
+    "start:go": "expo start --go",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "smoke": "expo export --platform android --output-dir .expo-smoke/android && expo export --platform ios --output-dir .expo-smoke/ios",
+    "doctor": "npx expo-doctor"
+  },
+  "dependencies": {
+    "expo": "~58.1.2",
+    "expo-router": "^58.0.0",
+    "expo-constants": "~58.0.0",
+    "expo-linking": "~58.0.0",
+    "expo-status-bar": "~58.0.0",
+    "expo-dev-client": "~58.0.0",
+    "expo-build-properties": "~58.0.0",
+    "@expo/metro-runtime": "~58.0.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "zustand": "^5.0.0",
+    "@tanstack/react-query": "^5.0.0",
+    "react-native-url-polyfill": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "@types/node": "^22.0.0",
+    "typescript": "~6.0.3"
+  }
+}
