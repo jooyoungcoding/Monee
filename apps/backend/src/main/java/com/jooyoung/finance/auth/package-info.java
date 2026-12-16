@@ -1,2 +1,2 @@
 /** Authentication and token lifecycle. Reserved for future implementation. */
-package com.example.finance.auth;
+package com.jooyoung.finance.auth;
