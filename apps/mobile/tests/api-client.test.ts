@@ -3,6 +3,7 @@ import test from 'node:test';
 import { resolveApiUrl } from '../src/api/base-url.ts';
 import { ApiError, apiFetch, configureApiDevHost, getErrorMessage, parseApiErrorPayload } from '../src/api/client.ts';
 import { clearStoredTokens, saveStoredTokens } from '../src/api/token-storage.ts';
+import { loginAccount, logoutAccount } from '../src/features/auth/auth.api.ts';
 import type { AuthResponse } from '../src/features/auth/auth.type.ts';
 
 const MOCK_AUTH_RESPONSE: AuthResponse = {
@@ -177,6 +178,49 @@ test('apiFetch coalesces parallel 401 responses into a single refresh call and r
     assert.equal(second.ok, true);
   } finally {
     await clearStoredTokens();
+    globalThis.fetch = prevFetch;
+    if (prevUrl === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+    else process.env.EXPO_PUBLIC_API_URL = prevUrl;
+  }
+});
+
+test('loginAccount posts credentials to /api/auth/login and logoutAccount handles 204', async () => {
+  const prevUrl = process.env.EXPO_PUBLIC_API_URL;
+  const prevFetch = globalThis.fetch;
+  process.env.EXPO_PUBLIC_API_URL = 'http://localhost:8080';
+
+  const seenPaths: string[] = [];
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    seenPaths.push(`${init?.method ?? 'GET'} ${url}`);
+
+    if (url.endsWith('/api/auth/login')) {
+      return new Response(JSON.stringify(MOCK_AUTH_RESPONSE), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.endsWith('/api/auth/logout')) {
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const auth = await loginAccount({
+      email: 'alice@example.com',
+      password: 'Password123!',
+    });
+    assert.equal(auth.accessToken, 'new-access-token');
+
+    const logoutResult = await logoutAccount({ refreshToken: auth.refreshToken });
+    assert.equal(logoutResult, undefined);
+    assert.deepEqual(seenPaths, [
+      'POST http://localhost:8080/api/auth/login',
+      'POST http://localhost:8080/api/auth/logout',
+    ]);
+  } finally {
     globalThis.fetch = prevFetch;
     if (prevUrl === undefined) delete process.env.EXPO_PUBLIC_API_URL;
     else process.env.EXPO_PUBLIC_API_URL = prevUrl;

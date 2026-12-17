@@ -1,18 +1,13 @@
 import { StatusBar } from 'expo-status-bar';
 import {
-  ArrowLeftRight,
   Banknote,
   Bell,
   CarFront,
-  ChartColumn,
-  House,
   KeyRound,
-  Layers,
   ShoppingBag,
   SquareArrowDownRight,
   SquareArrowUpRight,
   SquareCheck,
-  User,
   Utensils,
 } from 'lucide-react-native';
 import { useState } from 'react';
@@ -24,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomNavBar } from '../../components/BottomNavBar';
 import { useAuthStore } from '../../store/auth.store';
 import { colors } from '../../theme/colors';
 import { GoalProgressRing } from './GoalProgressRing';
@@ -36,24 +32,10 @@ import {
   type TransactionIconKey,
 } from './home.mock';
 
-type BottomTabKey = 'home' | 'analytics' | 'transactions' | 'categories' | 'profile';
-
 const PERIODS: readonly { key: PeriodFilter; label: string }[] = [
   { key: 'daily', label: 'Daily' },
   { key: 'weekly', label: 'Weekly' },
   { key: 'monthly', label: 'Monthly' },
-];
-
-const BOTTOM_TABS: readonly {
-  key: BottomTabKey;
-  label: string;
-  Icon: typeof House;
-}[] = [
-  { key: 'home', label: 'Home', Icon: House },
-  { key: 'analytics', label: 'Analytics', Icon: ChartColumn },
-  { key: 'transactions', label: 'Transactions', Icon: ArrowLeftRight },
-  { key: 'categories', label: 'Categories', Icon: Layers },
-  { key: 'profile', label: 'Profile', Icon: User },
 ];
 
 function renderTransactionIcon(icon: TransactionIconKey) {
@@ -111,7 +93,6 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
   const [period, setPeriod] = useState<PeriodFilter>('daily');
-  const [activeTab, setActiveTab] = useState<BottomTabKey>('home');
 
   const summary = SAMPLE_HOME_SUMMARY;
   const transactions = SAMPLE_TRANSACTIONS_BY_PERIOD[period];
@@ -264,38 +245,7 @@ export function HomeScreen() {
           </View>
         </ScrollView>
 
-        {/* Bottom Rounded Navigation Bar */}
-        <View
-          style={[
-            styles.bottomBar,
-            { paddingBottom: Math.max(insets.bottom, 12) },
-          ]}
-          accessibilityRole="tablist"
-        >
-          {BOTTOM_TABS.map(({ key, label, Icon }) => {
-            const isSelected = key === activeTab;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => setActiveTab(key)}
-                accessibilityRole="tab"
-                accessibilityLabel={label}
-                accessibilityState={{ selected: isSelected }}
-                style={({ pressed }) => [
-                  styles.bottomTabButton,
-                  isSelected && styles.bottomTabButtonActive,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Icon
-                  size={23}
-                  color={colors.brandDarkest}
-                  strokeWidth={isSelected ? 2 : 1.75}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
+        <BottomNavBar activeTab="home" />
       </View>
     </View>
   );
@@ -576,25 +526,5 @@ const styles = StyleSheet.create({
   },
   txAmountExpense: {
     color: colors.accentBlue,
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: colors.surfaceTint,
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 36,
-    paddingTop: 12,
-    paddingHorizontal: 16,
-  },
-  bottomTabButton: {
-    width: 54,
-    height: 48,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  bottomTabButtonActive: {
-    backgroundColor: colors.brandPrimary,
   },
 });
