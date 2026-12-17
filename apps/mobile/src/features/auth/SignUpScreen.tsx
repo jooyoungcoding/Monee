@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,12 +12,17 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getErrorMessage } from '../../api/client';
+import { DatePickerField } from '../../components/DatePickerField';
 import { colors } from '../../theme/colors';
 import { AuthField } from './AuthField';
+import { useRegister } from './useRegister';
 
 export function SignUpScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const today = useMemo(() => new Date(), []);
+  const registerMutation = useRegister();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
@@ -25,21 +31,54 @@ export function SignUpScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const activeError =
+    errorMessage ??
+    (registerMutation.error ? getErrorMessage(registerMutation.error) : null);
+
   const clearError = () => {
     if (errorMessage) setErrorMessage(null);
+    if (registerMutation.isError) registerMutation.reset();
   };
 
   const handleSignUp = () => {
-    if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
+    if (registerMutation.isPending) return;
+
+    if (
+      !fullName.trim() ||
+      !email.trim() ||
+      !mobileNumber.trim() ||
+      !dateOfBirth ||
+      !password ||
+      !confirmPassword
+    ) {
       setErrorMessage('Please fill in all required fields.');
+      return;
+    }
+    if (password.length < 8) {
+      setErrorMessage('Password must be at least 8 characters.');
       return;
     }
     if (password !== confirmPassword) {
       setErrorMessage('Passwords do not match.');
       return;
     }
+
     setErrorMessage(null);
-    router.replace('/home');
+    registerMutation.mutate(
+      {
+        fullName: fullName.trim(),
+        email: email.trim(),
+        mobileNumber: mobileNumber.trim(),
+        dateOfBirth,
+        password,
+        confirmPassword,
+      },
+      {
+        onSuccess: () => {
+          router.replace('/home');
+        },
+      },
+    );
   };
 
   const goToLogin = () => {
@@ -124,18 +163,15 @@ export function SignUpScreen() {
                 }}
               />
 
-              <AuthField
+              <DatePickerField
                 label="Date Of Birth"
                 value={dateOfBirth}
-                onChangeText={(value) => {
+                onChange={(value) => {
                   setDateOfBirth(value);
                   clearError();
                 }}
                 placeholder="DD / MM / YYYY"
-                inputProps={{
-                  keyboardType: 'numbers-and-punctuation',
-                  returnKeyType: 'next',
-                }}
+                maxDate={today}
               />
 
               <AuthField
@@ -169,9 +205,9 @@ export function SignUpScreen() {
                 }}
               />
 
-              {errorMessage ? (
+              {activeError ? (
                 <Text style={styles.errorText} accessibilityLiveRegion="polite">
-                  {errorMessage}
+                  {activeError}
                 </Text>
               ) : null}
             </View>
@@ -185,14 +221,20 @@ export function SignUpScreen() {
 
               <Pressable
                 onPress={handleSignUp}
+                disabled={registerMutation.isPending}
                 accessibilityRole="button"
                 accessibilityLabel="Sign Up"
+                accessibilityState={{ busy: registerMutation.isPending, disabled: registerMutation.isPending }}
                 style={({ pressed }) => [
                   styles.primaryButton,
-                  pressed && styles.buttonPressed,
+                  (pressed || registerMutation.isPending) && styles.buttonPressed,
                 ]}
               >
-                <Text style={styles.buttonText}>Sign Up</Text>
+                {registerMutation.isPending ? (
+                  <ActivityIndicator color={colors.brandDark} />
+                ) : (
+                  <Text style={styles.buttonText}>Sign Up</Text>
+                )}
               </Pressable>
 
               <View style={styles.bottomPrompt}>

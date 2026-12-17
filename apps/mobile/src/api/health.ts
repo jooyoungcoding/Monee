@@ -1,10 +1,9 @@
-import 'react-native-url-polyfill/auto';
-import { normalizeApiUrl } from './base-url';
+import { getResolvedApiBaseUrl } from './client';
 
 type Health = { status: 'UP' };
 
 export async function getBackendHealth(): Promise<Health> {
-  const base = normalizeApiUrl(process.env.EXPO_PUBLIC_API_URL);
+  const base = getResolvedApiBaseUrl();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
