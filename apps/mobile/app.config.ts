@@ -2,7 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 
 const allowLocalHttp = process.env.ALLOW_INSECURE_LOCAL_HTTP === 'true';
 const config: ExpoConfig = {
-  name: 'Personal Finance',
+  name: 'Finzeli',
   slug: 'personal-finance',
   version: '0.1.0',
   scheme: 'personalfinance',
