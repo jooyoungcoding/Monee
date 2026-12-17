@@ -62,6 +62,15 @@ export default function RootLayout() {
             name="home"
             options={{
               headerShown: false,
+              animation: 'none',
+              contentStyle: { backgroundColor: colors.brandPrimary },
+            }}
+          />
+          <Stack.Screen
+            name="profile"
+            options={{
+              headerShown: false,
+              animation: 'none',
               contentStyle: { backgroundColor: colors.brandPrimary },
             }}
           />
