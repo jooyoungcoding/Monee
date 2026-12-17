@@ -3,38 +3,77 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuthStore } from '../../store/auth.store';
 import { colors } from '../../theme/colors';
+import type { SessionRestoreStatus } from '../auth/auth.type';
 
-const moneeLogo = require('../../../assets/images/monee-logo.png');
+const finzeliLogo = require('../../../assets/images/finzeli-logo.png');
 const WELCOME_DELAY_MS = 1800;
 
 export function WelcomeScreen() {
   const router = useRouter();
+  const restoreSession = useAuthStore((state) => state.restoreSession);
   const hasNavigatedRef = useRef(false);
+  const restoreStatusRef = useRef<SessionRestoreStatus | null>(null);
+  const delayElapsedRef = useRef(false);
 
-  const goToOnboarding = useCallback(() => {
-    if (hasNavigatedRef.current) return;
-    hasNavigatedRef.current = true;
-    router.replace('/onboarding');
-  }, [router]);
+  const navigateForStatus = useCallback(
+    (status: SessionRestoreStatus) => {
+      if (hasNavigatedRef.current) return;
+      hasNavigatedRef.current = true;
+      if (status === 'authenticated') {
+        router.replace('/home');
+      } else if (status === 'expired') {
+        router.replace('/login');
+      } else {
+        router.replace('/onboarding');
+      }
+    },
+    [router],
+  );
+
+  const handlePress = useCallback(() => {
+    delayElapsedRef.current = true;
+    if (restoreStatusRef.current) {
+      navigateForStatus(restoreStatusRef.current);
+    }
+  }, [navigateForStatus]);
 
   useEffect(() => {
-    const timer = setTimeout(goToOnboarding, WELCOME_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [goToOnboarding]);
+    let active = true;
+
+    const timer = setTimeout(() => {
+      delayElapsedRef.current = true;
+      if (active && restoreStatusRef.current) {
+        navigateForStatus(restoreStatusRef.current);
+      }
+    }, WELCOME_DELAY_MS);
+
+    void restoreSession().then((status) => {
+      restoreStatusRef.current = status;
+      if (active && delayElapsedRef.current) {
+        navigateForStatus(status);
+      }
+    });
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [navigateForStatus, restoreSession]);
 
   return (
     <Pressable
       style={styles.root}
-      onPress={goToOnboarding}
+      onPress={handlePress}
       accessibilityRole="button"
-      accessibilityLabel="Continue to onboarding"
+      accessibilityLabel="Continue"
     >
       <StatusBar style="dark" />
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.brandBlock}>
           <Image
-            source={moneeLogo}
+            source={finzeliLogo}
             style={styles.logo}
             resizeMode="contain"
             accessible={false}
@@ -44,7 +83,7 @@ export function WelcomeScreen() {
             accessibilityRole="header"
             maxFontSizeMultiplier={1.5}
           >
-            Monee
+            Finzeli
           </Text>
         </View>
       </SafeAreaView>
