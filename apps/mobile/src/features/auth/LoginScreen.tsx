@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -13,8 +14,10 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getErrorMessage } from '../../api/client';
 import { colors } from '../../theme/colors';
 import { AuthField } from './AuthField';
+import { useLogin } from './useLogin';
 
 const facebookIcon = require('../../../assets/images/icon-facebook.png');
 const googleIcon = require('../../../assets/images/icon-google.png');
@@ -22,17 +25,40 @@ const googleIcon = require('../../../assets/images/icon-google.png');
 export function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [identifier, setIdentifier] = useState('');
+  const loginMutation = useLogin();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const activeError =
+    errorMessage ??
+    (loginMutation.error ? getErrorMessage(loginMutation.error) : null);
+
+  const clearError = () => {
+    if (errorMessage) setErrorMessage(null);
+    if (loginMutation.isError) loginMutation.reset();
+  };
+
   const handleLogin = () => {
-    if (!identifier.trim() || !password) {
+    if (loginMutation.isPending) return;
+
+    if (!email.trim() || !password) {
       setErrorMessage('Please enter your email and password.');
       return;
     }
+
     setErrorMessage(null);
-    router.replace('/home');
+    loginMutation.mutate(
+      {
+        email: email.trim(),
+        password,
+      },
+      {
+        onSuccess: () => {
+          router.replace('/home');
+        },
+      },
+    );
   };
 
   const goToSignUp = () => {
@@ -68,17 +94,17 @@ export function LoginScreen() {
           >
             <View style={styles.form}>
               <AuthField
-                label="Username Or Email"
-                value={identifier}
+                label="Email"
+                value={email}
                 onChangeText={(value) => {
-                  setIdentifier(value);
-                  if (errorMessage) setErrorMessage(null);
+                  setEmail(value);
+                  clearError();
                 }}
                 placeholder="example@example.com"
                 inputProps={{
                   autoCapitalize: 'none',
                   keyboardType: 'email-address',
-                  textContentType: 'username',
+                  textContentType: 'emailAddress',
                   returnKeyType: 'next',
                 }}
               />
@@ -88,7 +114,7 @@ export function LoginScreen() {
                 value={password}
                 onChangeText={(value) => {
                   setPassword(value);
-                  if (errorMessage) setErrorMessage(null);
+                  clearError();
                 }}
                 placeholder="• • • • • • • •"
                 isPassword
@@ -99,9 +125,9 @@ export function LoginScreen() {
                 }}
               />
 
-              {errorMessage ? (
+              {activeError ? (
                 <Text style={styles.errorText} accessibilityLiveRegion="polite">
-                  {errorMessage}
+                  {activeError}
                 </Text>
               ) : null}
             </View>
@@ -109,14 +135,20 @@ export function LoginScreen() {
             <View style={styles.actions}>
               <Pressable
                 onPress={handleLogin}
+                disabled={loginMutation.isPending}
                 accessibilityRole="button"
                 accessibilityLabel="Log In"
+                accessibilityState={{ busy: loginMutation.isPending, disabled: loginMutation.isPending }}
                 style={({ pressed }) => [
                   styles.primaryButton,
-                  pressed && styles.buttonPressed,
+                  (pressed || loginMutation.isPending) && styles.buttonPressed,
                 ]}
               >
-                <Text style={styles.buttonText}>Log In</Text>
+                {loginMutation.isPending ? (
+                  <ActivityIndicator color={colors.brandDark} />
+                ) : (
+                  <Text style={styles.buttonText}>Log In</Text>
+                )}
               </Pressable>
 
               <Pressable

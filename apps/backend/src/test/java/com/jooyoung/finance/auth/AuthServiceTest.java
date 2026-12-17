@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.jooyoung.finance.auth.dto.AuthResponse;
+import com.jooyoung.finance.auth.dto.LoginRequest;
 import com.jooyoung.finance.auth.dto.RefreshTokenRequest;
 import com.jooyoung.finance.auth.dto.RegisterRequest;
 import com.jooyoung.finance.user.User;
@@ -230,6 +231,163 @@ class AuthServiceTest {
             .isEqualTo(HttpStatus.UNAUTHORIZED);
 
         verify(refreshTokenRepository).revokeAllActiveByUserId(userId, START_TIME.plus(Duration.ofDays(2)));
+    }
+
+    @Test
+    void loginAuthenticatesNormalizedEmailAndIssuesFreshSessionTokens() {
+        UserRepository userRepository = mock(UserRepository.class);
+        RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
+        PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+        Clock clock = Clock.fixed(START_TIME, ZoneOffset.UTC);
+        JwtService jwtService = new JwtService(defaultProperties(), clock);
+        AuthService authService = new AuthService(
+            userRepository,
+            refreshTokenRepository,
+            passwordEncoder,
+            jwtService,
+            clock
+        );
+
+        UUID userId = UUID.randomUUID();
+        User storedUser = new User(
+            "Alice Nguyen",
+            "alice@example.com",
+            "+84912345678",
+            LocalDate.of(1999, 8, 15),
+            passwordEncoder.encode("StrongPass123!")
+        );
+        setField(storedUser, "id", userId);
+        setField(storedUser, "createdAt", START_TIME.minus(Duration.ofDays(5)));
+
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(storedUser));
+        when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(i -> i.getArgument(0));
+
+        AuthResponse response = authService.login(new LoginRequest("  Alice@Example.com ", "StrongPass123!"));
+
+        assertThat(response.tokenType()).isEqualTo("Bearer");
+        assertThat(response.expiresIn()).isEqualTo(900L);
+        assertThat(response.refreshTokenExpiresAt()).isEqualTo(START_TIME.plus(Duration.ofDays(30)));
+        assertThat(response.sessionExpiresAt()).isEqualTo(START_TIME.plus(Duration.ofDays(90)));
+        assertThat(jwtService.parseAndValidateAccessToken(response.accessToken())).isEqualTo(userId);
+        assertThat(response.user().id()).isEqualTo(userId);
+        assertThat(response.user().email()).isEqualTo("alice@example.com");
+
+        ArgumentCaptor<RefreshToken> tokenCaptor = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository).save(tokenCaptor.capture());
+        assertThat(tokenCaptor.getValue().getTokenHash())
+            .isEqualTo(jwtService.hashRefreshToken(response.refreshToken()));
+    }
+
+    @Test
+    void loginRejectsUnknownEmailWithUnauthorized() {
+        UserRepository userRepository = mock(UserRepository.class);
+        RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
+        Clock clock = Clock.fixed(START_TIME, ZoneOffset.UTC);
+        AuthService authService = new AuthService(
+            userRepository,
+            refreshTokenRepository,
+            new BCryptPasswordEncoder(),
+            new JwtService(defaultProperties(), clock),
+            clock
+        );
+
+        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("missing@example.com", "StrongPass123!")))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void loginRejectsWrongPasswordWithUnauthorized() {
+        UserRepository userRepository = mock(UserRepository.class);
+        RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
+        PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+        Clock clock = Clock.fixed(START_TIME, ZoneOffset.UTC);
+        AuthService authService = new AuthService(
+            userRepository,
+            refreshTokenRepository,
+            passwordEncoder,
+            new JwtService(defaultProperties(), clock),
+            clock
+        );
+
+        User storedUser = new User(
+            "Alice Nguyen",
+            "alice@example.com",
+            "+84912345678",
+            LocalDate.of(1999, 8, 15),
+            passwordEncoder.encode("StrongPass123!")
+        );
+        setField(storedUser, "id", UUID.randomUUID());
+
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(storedUser));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("alice@example.com", "WrongPass999!")))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void logoutRevokesActiveRefreshToken() {
+        UserRepository userRepository = mock(UserRepository.class);
+        RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
+        Instant logoutTime = START_TIME.plus(Duration.ofHours(2));
+        Clock clock = Clock.fixed(logoutTime, ZoneOffset.UTC);
+        JwtService jwtService = new JwtService(defaultProperties(), clock);
+        AuthService authService = new AuthService(
+            userRepository,
+            refreshTokenRepository,
+            new BCryptPasswordEncoder(),
+            jwtService,
+            clock
+        );
+
+        User user = new User("Alice", "alice@example.com", "+84912345678", LocalDate.of(1999, 8, 15), "hash");
+        String rawToken = jwtService.generateOpaqueRefreshToken();
+        RefreshToken stored = new RefreshToken(
+            user,
+            jwtService.hashRefreshToken(rawToken),
+            START_TIME.plus(Duration.ofDays(30)),
+            START_TIME.plus(Duration.ofDays(90)),
+            START_TIME
+        );
+
+        when(refreshTokenRepository.findByTokenHash(jwtService.hashRefreshToken(rawToken)))
+            .thenReturn(Optional.of(stored));
+
+        authService.logout(new RefreshTokenRequest(rawToken));
+
+        assertThat(stored.isRevoked()).isTrue();
+        assertThat(stored.getRevokedAt()).isEqualTo(logoutTime);
+        verify(refreshTokenRepository).save(stored);
+    }
+
+    @Test
+    void logoutIsIdempotentForUnknownRefreshToken() {
+        UserRepository userRepository = mock(UserRepository.class);
+        RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
+        Clock clock = Clock.fixed(START_TIME, ZoneOffset.UTC);
+        JwtService jwtService = new JwtService(defaultProperties(), clock);
+        AuthService authService = new AuthService(
+            userRepository,
+            refreshTokenRepository,
+            new BCryptPasswordEncoder(),
+            jwtService,
+            clock
+        );
+
+        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
+
+        authService.logout(new RefreshTokenRequest("unknown-refresh-token"));
+
+        verify(refreshTokenRepository, never()).save(any());
     }
 
     private static JwtProperties defaultProperties() {

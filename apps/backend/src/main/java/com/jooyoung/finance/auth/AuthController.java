@@ -1,6 +1,7 @@
 package com.jooyoung.finance.auth;
 
 import com.jooyoung.finance.auth.dto.AuthResponse;
+import com.jooyoung.finance.auth.dto.LoginRequest;
 import com.jooyoung.finance.auth.dto.RefreshTokenRequest;
 import com.jooyoung.finance.auth.dto.RegisterRequest;
 import jakarta.validation.Valid;
@@ -27,8 +28,19 @@ public class AuthController {
         return authService.register(request);
     }
 
+    @PostMapping("/login")
+    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+        return authService.login(request);
+    }
+
     @PostMapping("/refresh")
     public AuthResponse refresh(@Valid @RequestBody RefreshTokenRequest request) {
         return authService.refresh(request);
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@Valid @RequestBody RefreshTokenRequest request) {
+        authService.logout(request);
     }
 }
