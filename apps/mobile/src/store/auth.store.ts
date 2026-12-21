@@ -20,6 +20,7 @@ interface AuthState {
   sessionExpiresAt: string | null;
   isRestoring: boolean;
   setSession: (auth: AuthResponse) => Promise<void>;
+  markAccountActive: () => Promise<void>;
   clearSession: () => Promise<void>;
   restoreSession: () => Promise<SessionRestoreStatus>;
 }
@@ -79,6 +80,23 @@ export const useAuthStore = create<AuthState>((set) => ({
       isAuthenticated: true,
       sessionExpiresAt: auth.sessionExpiresAt,
     });
+  },
+  markAccountActive: async () => {
+    const stored = await getStoredSession();
+    if (stored?.user) {
+      await saveStoredSession({
+        ...stored,
+        user: {
+          ...stored.user,
+          accountStatus: 'active',
+        },
+      });
+    }
+    set((state) => ({
+      user: state.user
+        ? { ...state.user, accountStatus: 'active' }
+        : state.user,
+    }));
   },
   clearSession: async () => {
     await clearStoredSession();
