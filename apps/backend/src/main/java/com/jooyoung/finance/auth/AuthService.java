@@ -4,6 +4,7 @@ import com.jooyoung.finance.auth.dto.AuthResponse;
 import com.jooyoung.finance.auth.dto.LoginRequest;
 import com.jooyoung.finance.auth.dto.RefreshTokenRequest;
 import com.jooyoung.finance.auth.dto.RegisterRequest;
+import com.jooyoung.finance.user.AccountStatus;
 import com.jooyoung.finance.user.User;
 import com.jooyoung.finance.user.UserRepository;
 import java.time.Clock;
@@ -65,7 +66,8 @@ public class AuthService {
                 normalizedEmail,
                 normalizedMobile,
                 request.dateOfBirth(),
-                passwordHash);
+                passwordHash,
+                AccountStatus.BALANCE_SETUP);
 
         User savedUser;
         try {

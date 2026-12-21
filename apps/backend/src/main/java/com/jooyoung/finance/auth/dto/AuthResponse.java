@@ -1,5 +1,6 @@
 package com.jooyoung.finance.auth.dto;
 
+import com.jooyoung.finance.user.AccountStatus;
 import com.jooyoung.finance.user.User;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -20,6 +21,7 @@ public record AuthResponse(
         String email,
         String mobileNumber,
         LocalDate dateOfBirth,
+        AccountStatus accountStatus,
         Instant createdAt
     ) {
         public static UserSummary from(User user) {
@@ -29,6 +31,7 @@ public record AuthResponse(
                 user.getEmail(),
                 user.getMobileNumber(),
                 user.getDateOfBirth(),
+                user.getAccountStatus(),
                 user.getCreatedAt()
             );
         }

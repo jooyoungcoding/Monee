@@ -59,6 +59,20 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="balance-setup"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.brandPrimary },
+            }}
+          />
+          <Stack.Screen
+            name="manual-balance"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.brandPrimary },
+            }}
+          />
+          <Stack.Screen
             name="home"
             options={{
               headerShown: false,

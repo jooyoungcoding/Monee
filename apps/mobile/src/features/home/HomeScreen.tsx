@@ -10,9 +10,10 @@ import {
   SquareCheck,
   Utensils,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +23,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomNavBar } from '../../components/BottomNavBar';
 import { useAuthStore } from '../../store/auth.store';
 import { colors } from '../../theme/colors';
+import {
+  DEFAULT_CURRENCY_CODE,
+  formatBalanceByCurrencyCode,
+  summarizePrimaryBalance,
+} from '../bank-accounts/balance-format';
+import { useBankAccounts } from '../bank-accounts/useBankAccounts';
 import { GoalProgressRing } from './GoalProgressRing';
 import {
   formatCurrency,
@@ -93,12 +100,29 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
   const [period, setPeriod] = useState<PeriodFilter>('daily');
+  const {
+    data: bankAccounts,
+    isLoading: isBalanceLoading,
+    isRefetching: isBalanceRefetching,
+    refetch: refetchBankAccounts,
+  } = useBankAccounts();
 
   const summary = SAMPLE_HOME_SUMMARY;
   const transactions = SAMPLE_TRANSACTIONS_BY_PERIOD[period];
   const greetingSubtitle = user?.fullName
     ? `Good Morning, ${user.fullName.split(/\s+/)[0]}`
     : 'Good Morning';
+
+  const totalBalanceText = useMemo(() => {
+    const primary = summarizePrimaryBalance(bankAccounts);
+    if (primary) {
+      return formatBalanceByCurrencyCode(primary.amount, primary.currency);
+    }
+    if (isBalanceLoading) {
+      return '—';
+    }
+    return formatBalanceByCurrencyCode(0, DEFAULT_CURRENCY_CODE);
+  }, [bankAccounts, isBalanceLoading]);
 
   return (
     <View style={styles.root}>
@@ -130,8 +154,13 @@ export function HomeScreen() {
               <SquareArrowUpRight size={13} color={colors.brandDarkest} strokeWidth={1.9} />
               <Text style={styles.metricLabel}>Total Balance</Text>
             </View>
-            <Text style={styles.balanceValue} numberOfLines={1} adjustsFontSizeToFit>
-              {formatCurrency(summary.totalBalance)}
+            <Text
+              style={styles.balanceValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.65}
+            >
+              {totalBalanceText}
             </Text>
           </View>
 
@@ -172,6 +201,16 @@ export function HomeScreen() {
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isBalanceRefetching}
+              onRefresh={() => {
+                void refetchBankAccounts();
+              }}
+              tintColor={colors.brandDarkest}
+              colors={[colors.brandDarkest]}
+            />
+          }
         >
           {/* Savings On Goals Highlight Card */}
           <View style={styles.goalsCard}>

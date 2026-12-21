@@ -75,7 +75,7 @@ export function SignUpScreen() {
       },
       {
         onSuccess: () => {
-          router.replace('/home');
+          router.replace('/balance-setup');
         },
       },
     );
