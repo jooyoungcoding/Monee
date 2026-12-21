@@ -16,12 +16,15 @@ export interface RefreshTokenRequest {
   refreshToken: string;
 }
 
+export type AccountStatus = 'balance_setup' | 'active';
+
 export interface AuthUser {
   id: string;
   fullName: string;
   email: string;
   mobileNumber: string;
   dateOfBirth: string;
+  accountStatus?: AccountStatus;
   createdAt: string;
 }
 

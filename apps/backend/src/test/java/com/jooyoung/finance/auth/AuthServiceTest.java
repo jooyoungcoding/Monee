@@ -12,8 +12,11 @@ import com.jooyoung.finance.auth.dto.AuthResponse;
 import com.jooyoung.finance.auth.dto.LoginRequest;
 import com.jooyoung.finance.auth.dto.RefreshTokenRequest;
 import com.jooyoung.finance.auth.dto.RegisterRequest;
+import com.jooyoung.finance.user.AccountStatus;
+import com.jooyoung.finance.user.AccountStatusConverter;
 import com.jooyoung.finance.user.User;
 import com.jooyoung.finance.user.UserRepository;
+import tools.jackson.databind.json.JsonMapper;
 import java.lang.reflect.Field;
 import java.time.Clock;
 import java.time.Duration;
@@ -81,9 +84,11 @@ class AuthServiceTest {
         assertThat(response.user().fullName()).isEqualTo("Alice Nguyen");
         assertThat(response.user().email()).isEqualTo("alice@example.com");
         assertThat(response.user().mobileNumber()).isEqualTo("+84912345678");
+        assertThat(response.user().accountStatus()).isEqualTo(AccountStatus.BALANCE_SETUP);
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(userCaptor.capture());
+        assertThat(userCaptor.getValue().getAccountStatus()).isEqualTo(AccountStatus.BALANCE_SETUP);
         assertThat(userCaptor.getValue().getPasswordHash()).isNotEqualTo("StrongPass123!");
         assertThat(passwordEncoder.matches("StrongPass123!", userCaptor.getValue().getPasswordHash())).isTrue();
 
@@ -258,6 +263,7 @@ class AuthServiceTest {
         );
         setField(storedUser, "id", userId);
         setField(storedUser, "createdAt", START_TIME.minus(Duration.ofDays(5)));
+        storedUser.activate();
 
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(storedUser));
         when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(i -> i.getArgument(0));
@@ -271,6 +277,7 @@ class AuthServiceTest {
         assertThat(jwtService.parseAndValidateAccessToken(response.accessToken())).isEqualTo(userId);
         assertThat(response.user().id()).isEqualTo(userId);
         assertThat(response.user().email()).isEqualTo("alice@example.com");
+        assertThat(response.user().accountStatus()).isEqualTo(AccountStatus.ACTIVE);
 
         ArgumentCaptor<RefreshToken> tokenCaptor = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokenRepository).save(tokenCaptor.capture());
@@ -388,6 +395,29 @@ class AuthServiceTest {
         authService.logout(new RefreshTokenRequest("unknown-refresh-token"));
 
         verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void accountStatusSerializesAndConvertsToLowercaseValues() {
+        AccountStatusConverter converter = new AccountStatusConverter();
+        assertThat(converter.convertToDatabaseColumn(AccountStatus.BALANCE_SETUP)).isEqualTo("balance_setup");
+        assertThat(converter.convertToDatabaseColumn(AccountStatus.ACTIVE)).isEqualTo("active");
+        assertThat(converter.convertToEntityAttribute("balance_setup")).isEqualTo(AccountStatus.BALANCE_SETUP);
+        assertThat(converter.convertToEntityAttribute("active")).isEqualTo(AccountStatus.ACTIVE);
+        assertThatThrownBy(() -> converter.convertToEntityAttribute("unknown"))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        User user = new User("Alice", "alice@example.com", "+84912345678", LocalDate.of(1999, 8, 15), "hash");
+        setField(user, "id", UUID.randomUUID());
+        setField(user, "createdAt", START_TIME);
+
+        JsonMapper jsonMapper = JsonMapper.builder().build();
+        String signupJson = jsonMapper.writeValueAsString(AuthResponse.UserSummary.from(user));
+        assertThat(signupJson).contains("\"accountStatus\":\"balance_setup\"");
+
+        user.activate();
+        String activeJson = jsonMapper.writeValueAsString(AuthResponse.UserSummary.from(user));
+        assertThat(activeJson).contains("\"accountStatus\":\"active\"");
     }
 
     private static JwtProperties defaultProperties() {
